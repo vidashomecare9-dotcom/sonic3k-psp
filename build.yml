@@ -1,0 +1,37 @@
+name: build-eboot
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip the project
+        shell: bash
+        run: |
+          ZIP=$(ls sonic3k-psp*.zip 2>/dev/null | head -1)
+          [ -n "$ZIP" ] || { echo "ERRO: suba o ZIP na raiz"; exit 1; }
+          mkdir proj; unzip -q "$ZIP" -d proj
+      - name: Build EBOOT.PBP with psp-gcc
+        working-directory: proj
+        run: bash scripts/build_docker.sh
+      - name: Host tests
+        if: always()
+        continue-on-error: true
+        working-directory: proj
+        run: bash scripts/run_all_host_tests.sh
+      - name: Validate and package
+        if: always()
+        working-directory: proj
+        run: bash scripts/package_psp.sh
+      - name: Upload SONIC3K_PSP_EBOOT
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONIC3K_PSP_EBOOT
+          if-no-files-found: warn
+          path: proj/release/
